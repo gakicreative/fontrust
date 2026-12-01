@@ -1,0 +1,54 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "FontRust",
+  "version": "0.1.0",
+  "identifier": "com.fontrust.app",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "FontRust",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 920,
+        "minHeight": 600,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline' https://use.typekit.net https://p.typekit.net; img-src 'self' data: blob: https://p.typekit.net; font-src 'self' data: blob: http://fontrust.localhost https://fontrust.localhost fontrust: https://use.typekit.net; connect-src 'self' ipc: http://ipc.localhost http://fontrust.localhost https://fontrust.localhost fontrust: https://use.typekit.net"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "createUpdaterArtifacts": true,
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENCNTdCRUNDRDQ4Njc2NTAKUldSUWRvYlV6TDVYeXhqQjMxQTlac3IzZGU5UTVaK3dMTlRLL080ck5VOE5wU0JtV2kwL2V2RVYK",
+      "endpoints": [
+        "https://github.com/gakicreative/fontrust/releases/latest/download/latest.json"
+      ]
+    }
+  }
+}

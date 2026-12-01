@@ -1,0 +1,17 @@
+# Dependencies & build artifacts
+node_modules/
+dist/
+src-tauri/target/
+*.tsbuildinfo
+
+# Signing keys, secrets & local environments
+*.key
+*.pem
+.env*
+!.env.example
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+!.vscode/extensions.json

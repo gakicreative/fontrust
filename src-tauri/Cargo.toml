@@ -1,0 +1,48 @@
+[package]
+name = "fontrust"
+version = "0.1.0"
+description = "Real-time desktop font manager inspired by FontBase, built in Rust & Tauri v2"
+authors = ["FontRust"]
+edition = "2021"
+
+[lib]
+name = "fontrust_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ttf-parser = "0.25"
+wuff = "0.2"
+notify-debouncer-mini = "0.6"
+walkdir = "2"
+rayon = "1"
+dunce = "1"
+thiserror = "2"
+reqwest = { version = "0.13", features = ["json", "form"] }
+tokio = { version = "1", features = ["sync", "time", "rt"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_System_LibraryLoader",
+  "Win32_UI_WindowsAndMessaging",
+] }
+keyring = { version = "3", features = ["windows-native"] }
+
+[target.'cfg(not(windows))'.dependencies]
+keyring = "3"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = "2"
+
+[dev-dependencies]
+tempfile = "3"
