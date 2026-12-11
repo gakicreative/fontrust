@@ -1,7 +1,7 @@
 use crate::activator::FontActivator;
 use crate::models::{
-    ActivationResult, AppSettings, FontCollection, FontFaceRecord, FontRef, LibrarySnapshot,
-    PersistedConfig, WatchDeltaPayload, WatchedFolder,
+    ActivationResult, AiBridgeStatus, AppSettings, FontCollection, FontFaceRecord, FontRef,
+    LibrarySnapshot, PersistedConfig, WatchDeltaPayload, WatchedFolder,
 };
 use crate::parser::{
     is_supported_font_path, normalize_path, now_ms, parse_font_file_with_retry, path_key,
@@ -125,11 +125,26 @@ impl LibraryState {
     }
 
     pub fn active_family_names_lower(&self) -> HashSet<String> {
-        self.fonts
+        let mut names: HashSet<String> = self
+            .fonts
             .values()
             .filter(|f| f.active)
             .map(|f| f.family.to_lowercase())
-            .collect()
+            .collect();
+
+        for reg in self.activator.registrations().values() {
+            let p = Path::new(&reg.source_path);
+            let key = path_key(p);
+            if !self.file_to_ids.contains_key(&key) {
+                if let Ok(faces) = crate::parser::parse_font_file(p, "") {
+                    for face in faces {
+                        names.insert(face.family.to_lowercase());
+                    }
+                }
+            }
+        }
+
+        names
     }
 
     pub fn toggle_favorite(&mut self, item: FontRef) -> Vec<FontRef> {
@@ -548,12 +563,18 @@ pub struct AppState {
     pub watcher: Mutex<Option<FolderWatcher>>,
     pub config_path: PathBuf,
     pub google_cache_dir: PathBuf,
+    pub bridge_dir: PathBuf,
     pub http_client: reqwest::Client,
 }
 
 impl AppState {
     pub fn new(config_dir: PathBuf, google_cache_dir: PathBuf) -> Self {
         let config_path = config_dir.join("fontrust-config.json");
+        let bridge_dir = if cfg!(test) {
+            config_dir.join("bridge")
+        } else {
+            crate::bridge::default_bridge_dir(&config_dir)
+        };
         let http_client = reqwest::Client::builder()
             .timeout(Duration::from_secs(20))
             .user_agent("FontRust/0.2")
@@ -565,73 +586,96 @@ impl AppState {
             watcher: Mutex::new(None),
             config_path,
             google_cache_dir,
+            bridge_dir,
             http_client,
         }
     }
 
+    pub fn sync_ai_bridge(&self) -> Result<AiBridgeStatus, String> {
+        let guard = self.inner.read().map_err(|_| "Library lock poisoned")?;
+        crate::bridge::sync_bridge(&self.bridge_dir, &guard, &self.google_cache_dir)
+    }
+
     pub fn load_from_disk(&self) -> Vec<PathBuf> {
-        let Ok(raw) = fs::read_to_string(&self.config_path) else {
-            return Vec::new();
-        };
-        let Ok(config) = serde_json::from_str::<PersistedConfig>(&raw) else {
-            return Vec::new();
-        };
-
         let mut folders_to_watch = Vec::new();
-        let mut guard = self.inner.write().unwrap();
-        guard.settings = config.settings;
-        guard.favorites = config.favorites;
-        guard.collections = config.collections;
+        let raw_opt = fs::read_to_string(&self.config_path).ok();
+        let config_opt = raw_opt
+            .as_deref()
+            .and_then(|raw| serde_json::from_str::<PersistedConfig>(raw).ok());
 
-        let mut seen = HashSet::new();
-        for folder_str in config.watched_folders {
-            let p = normalize_path(Path::new(&folder_str));
-            let key = path_key(&p);
-            if seen.insert(key) {
-                guard.watched_folders.push(p.clone());
-                if p.is_dir() {
-                    folders_to_watch.push(p);
-                }
-            }
-        }
+        {
+            let mut guard = self.inner.write().unwrap();
 
-        // Scan all persisted folders.
-        let mut grouped: HashMap<String, Vec<FontFaceRecord>> = HashMap::new();
-        for folder in &folders_to_watch {
-            for face in scan_folder(folder) {
-                grouped
-                    .entry(path_key(Path::new(&face.file_path)))
-                    .or_default()
-                    .push(face);
-            }
-        }
-        for (_, faces) in grouped {
-            guard.insert_faces(faces);
-        }
+            if let Some(config) = config_opt {
+                guard.settings = config.settings;
+                guard.favorites = config.favorites;
+                guard.collections = config.collections;
+                let register_user_fonts = guard.settings.register_user_fonts;
+                guard
+                    .activator
+                    .set_register_user_fonts(register_user_fonts);
+                #[cfg(not(test))]
+                guard.activator.cleanup_orphaned_user_fonts();
 
-        // Restore previously active local + cached Google fonts if still on disk.
-        let active_paths: Vec<PathBuf> = config
-            .active_file_paths
-            .into_iter()
-            .chain(config.active_google_files)
-            .map(PathBuf::from)
-            .filter(|p| p.is_file())
-            .collect();
-
-        if !active_paths.is_empty() {
-            let refs: Vec<&Path> = active_paths.iter().map(PathBuf::as_path).collect();
-            let (activated_keys, _) = guard.activator.activate_batch(&refs);
-            for key in activated_keys {
-                if let Some(ids) = guard.file_to_ids.get(&key).cloned() {
-                    for id in ids {
-                        if let Some(font) = guard.fonts.get_mut(&id) {
-                            font.active = true;
+                let mut seen = HashSet::new();
+                for folder_str in config.watched_folders {
+                    let p = normalize_path(Path::new(&folder_str));
+                    let key = path_key(&p);
+                    if seen.insert(key) {
+                        guard.watched_folders.push(p.clone());
+                        if p.is_dir() {
+                            folders_to_watch.push(p);
                         }
                     }
                 }
+
+                // Scan all persisted folders.
+                let mut grouped: HashMap<String, Vec<FontFaceRecord>> = HashMap::new();
+                for folder in &folders_to_watch {
+                    for face in scan_folder(folder) {
+                        grouped
+                            .entry(path_key(Path::new(&face.file_path)))
+                            .or_default()
+                            .push(face);
+                    }
+                }
+                for (_, faces) in grouped {
+                    guard.insert_faces(faces);
+                }
+
+                // Restore previously active local + cached Google fonts if still on disk.
+                let active_paths: Vec<PathBuf> = config
+                    .active_file_paths
+                    .into_iter()
+                    .chain(config.active_google_files)
+                    .map(PathBuf::from)
+                    .filter(|p| p.is_file())
+                    .collect();
+
+                if !active_paths.is_empty() {
+                    let refs: Vec<&Path> = active_paths.iter().map(PathBuf::as_path).collect();
+                    let (activated_keys, _) = guard.activator.activate_batch(&refs);
+                    for key in activated_keys {
+                        if let Some(ids) = guard.file_to_ids.get(&key).cloned() {
+                            for id in ids {
+                                if let Some(font) = guard.fonts.get_mut(&id) {
+                                    font.active = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                let register_user_fonts = guard.settings.register_user_fonts;
+                guard
+                    .activator
+                    .set_register_user_fonts(register_user_fonts);
+                #[cfg(not(test))]
+                guard.activator.cleanup_orphaned_user_fonts();
             }
         }
 
+        let _ = self.sync_ai_bridge();
         folders_to_watch
     }
 
@@ -748,5 +792,6 @@ mod tests {
         assert!(!parsed.deactivate_on_exit);
         assert!(parsed.minimize_to_tray);
         assert!(!parsed.minimize_on_minimize);
+        assert!(parsed.register_user_fonts);
     }
 }

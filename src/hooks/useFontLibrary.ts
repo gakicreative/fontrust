@@ -18,6 +18,7 @@ import {
   adobeRemoveFamilyFromKit,
   createCollection,
   deleteCollection,
+  getAiBridgeStatus,
   getLibrary,
   googleClearCache,
   googleGetCatalog,
@@ -26,6 +27,7 @@ import {
   listenLibraryDelta,
   listenOpenSettings,
   listenSystemFontsChanged,
+  openAiBridgeFolder,
   pickFolder,
   quitApp,
   removeWatchedFolder,
@@ -34,6 +36,7 @@ import {
   revealInExplorer,
   setFontsActive,
   setSettings,
+  syncAiBridgeNow,
   systemGetFonts,
   toggleFavorite,
   updateCollectionItem,
@@ -42,6 +45,7 @@ import type {
   ActivityNotice,
   AdobeKit,
   AdobeStatus,
+  AiBridgeStatus,
   AppSettings,
   FontCollection,
   FontFaceRecord,
@@ -149,7 +153,11 @@ export function useFontLibrary() {
     deactivateOnExit: true,
     minimizeToTray: true,
     minimizeOnMinimize: false,
+    registerUserFonts: true,
   });
+  const [aiBridgeStatus, setAiBridgeStatus] = useState<AiBridgeStatus | null>(
+    null
+  );
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState(false);
   const [pendingFontIds, setPendingFontIds] = useState<Set<string>>(new Set());
@@ -210,7 +218,7 @@ export function useFontLibrary() {
   const [notices, setNotices] = useState<ActivityNotice[]>([]);
 
   const [updateState, setUpdateState] = useState<AppUpdateState>({
-    currentVersion: "0.1.0",
+    currentVersion: "0.2.0",
     status: "idle",
     downloadedBytes: 0,
   });
@@ -408,6 +416,12 @@ export function useFontLibrary() {
       ) {
         refreshSystemFonts(false);
       }
+    } else if (selectedView.kind === "settings") {
+      void getAiBridgeStatus()
+        .then((status) => {
+          if (status) setAiBridgeStatus(status);
+        })
+        .catch(() => {});
     } else if (
       (selectedView.kind === "playground" ||
         selectedView.kind === "smart" ||
@@ -707,6 +721,11 @@ export function useFontLibrary() {
           );
         }
         setFolders(res.folders);
+        void getAiBridgeStatus()
+          .then((status) => {
+            if (status) setAiBridgeStatus(status);
+          })
+          .catch(() => {});
         if (res.failed.length > 0) {
           pushNotice("error", "Some fonts could not be toggled", res.failed[0]);
         }
@@ -745,12 +764,40 @@ export function useFontLibrary() {
       setAppSettings(next);
       try {
         await setSettings(next);
+        const status = await getAiBridgeStatus();
+        if (status) setAiBridgeStatus(status);
       } catch (err) {
         pushNotice("error", "Failed to save settings", String(err));
       }
     },
     [settings, pushNotice]
   );
+
+  const handleSyncAiBridge = useCallback(async () => {
+    try {
+      const status = await syncAiBridgeNow();
+      if (status) {
+        setAiBridgeStatus(status);
+        pushNotice(
+          "info",
+          "Desktop & AI Agents Bridge synced",
+          `${status.activeFamilyCount} ${
+            status.activeFamilyCount === 1 ? "family" : "families"
+          } available`
+        );
+      }
+    } catch (err) {
+      pushNotice("error", "Failed syncing AI bridge", String(err));
+    }
+  }, [pushNotice]);
+
+  const handleOpenAiBridgeFolder = useCallback(async () => {
+    try {
+      await openAiBridgeFolder();
+    } catch (err) {
+      pushNotice("error", "Could not open bridge folder", String(err));
+    }
+  }, [pushNotice]);
 
   const handleHideToTray = useCallback(async () => {
     try {
@@ -811,6 +858,11 @@ export function useFontLibrary() {
           )
         );
         setGoogleCacheBytes(res.cacheSizeBytes);
+        void getAiBridgeStatus()
+          .then((status) => {
+            if (status) setAiBridgeStatus(status);
+          })
+          .catch(() => {});
         if (res.failed.length > 0) {
           pushNotice(
             "error",
@@ -1197,9 +1249,12 @@ export function useFontLibrary() {
     activePlaygroundBlockId,
     setActivePlaygroundBlockId,
     openInPlayground,
-    // Updates
+    // Updates & AI Bridge
     updateState,
     checkForUpdates,
     installAvailableUpdate,
+    aiBridgeStatus,
+    handleSyncAiBridge,
+    handleOpenAiBridgeFolder,
   };
 }

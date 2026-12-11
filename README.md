@@ -9,6 +9,8 @@ Gerenciador de fontes desktop inspirado no **FontBase**, construído em **Rust +
 - **System & Adobe Creative Cloud em tempo real (Fase 2)**: enumeração via Windows GDI (`EnumFontFamiliesExW`) com classificação de origem (`Windows`, `User`, `Creative Cloud / Session`) e listener nativo `WM_FONTCHANGE` para refletir fontes ativadas no Creative Cloud Desktop.
 - **Adobe Fonts Web Projects / Kits (Fase 3)**: conexão segura com sua conta Adobe via API Token pessoal armazenado no **Windows Credential Manager** (`keyring`), listagem, preview ao vivo, adição/remoção de famílias e publicação de kits (`https://typekit.com/api/v1/json`).
 - **Favoritos, Coleções e Playground Tipográfico (Fase 4)**: organize fontes de qualquer origem (Local, Google, System/CC, Adobe Kits) em coleções personalizadas e teste combinações **H1 / H2 / Body** com exportação de CSS e tags `<link>`.
+- **Compatível com Figma, CapCut e apps DirectWrite**: ativação per-user no Windows (`%LOCALAPPDATA%\Microsoft\Windows\Fonts` + registro `HKCU`) sem exigir privilégios de Administrador, com limpeza automática ao desativar ou encerrar.
+- **Ponte automática para Agentes de IA (`%LOCALAPPDATA%\FontRust\bridge`)**: mantém sempre atualizados `active-fonts.json`, `active-fonts.css` (`@font-face` pronto para Chromium/HyperFrames) e `active-fonts.md` para qualquer agente de IA consultar e usar suas fontes ativas.
 - **Segundo plano na Bandeja (System Tray)**: feche ou minimize o FontRust mantendo as fontes e o file watcher ativos; clique duas vezes no ícone da bandeja para reabrir rapidamente.
 - **Instalador Windows + Atualização Online**: empacotado com **NSIS (`.exe`)**, single-instance e verificador automático assinado (`tauri-plugin-updater` via GitHub Releases).
 

@@ -28,8 +28,28 @@ fn get_static_os_families() -> &'static (HashSet<String>, HashSet<String>) {
                 .join("Windows")
                 .join("Fonts");
             if user_fonts.is_dir() {
-                for face in crate::parser::scan_folder(&user_fonts) {
-                    user_set.insert(face.family.to_lowercase());
+                for entry in walkdir::WalkDir::new(&user_fonts)
+                    .follow_links(false)
+                    .into_iter()
+                    .filter_map(|e| e.ok())
+                {
+                    if !entry.file_type().is_file() {
+                        continue;
+                    }
+                    let path = entry.path();
+                    let is_fontrust_staged = path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .map(|n| n.to_ascii_lowercase().starts_with("fontrust_"))
+                        .unwrap_or(false);
+                    if is_fontrust_staged || !crate::parser::is_supported_font_path(path) {
+                        continue;
+                    }
+                    if let Ok(faces) = crate::parser::parse_font_file(path, "") {
+                        for face in faces {
+                            user_set.insert(face.family.to_lowercase());
+                        }
+                    }
                 }
             }
         }

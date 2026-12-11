@@ -26,11 +26,11 @@ export interface AppUpdateState {
 export type PendingUpdateHandle = Update;
 
 export async function readAppVersion(): Promise<string> {
-  if (!isTauriRuntime()) return "0.1.0";
+  if (!isTauriRuntime()) return "0.2.0";
   try {
     return await getVersion();
   } catch {
-    return "0.1.0";
+    return "0.2.0";
   }
 }
 

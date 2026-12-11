@@ -1,6 +1,6 @@
 use crate::models::{
-    ActivationResult, AdobeFamilyLookup, AdobeKit, AdobeStatus, AppSettings, FontCollection,
-    FontRef, GoogleActivationResult, GoogleCacheClearResult, GoogleCatalogResponse,
+    ActivationResult, AdobeFamilyLookup, AdobeKit, AdobeStatus, AiBridgeStatus, AppSettings,
+    FontCollection, FontRef, GoogleActivationResult, GoogleCacheClearResult, GoogleCatalogResponse,
     GoogleVariantRequest, LibrarySnapshot, SystemFontsResponse,
 };
 use crate::parser::{normalize_path, path_key, scan_folder};
@@ -136,6 +136,7 @@ pub fn remove_watched_folder(
     }
 
     state.save_config()?;
+    let _ = state.sync_ai_bridge();
     Ok(snapshot)
 }
 
@@ -201,6 +202,7 @@ pub async fn rescan_folder(
 
     if active_changed {
         state.save_config()?;
+        let _ = state.sync_ai_bridge();
     }
     Ok(snapshot)
 }
@@ -216,6 +218,7 @@ pub fn set_fonts_active(
         guard.set_fonts_active(&font_ids, active)
     };
     state.save_config()?;
+    let _ = state.sync_ai_bridge();
     Ok(result)
 }
 
@@ -226,9 +229,17 @@ pub fn set_settings(
 ) -> Result<AppSettings, String> {
     {
         let mut guard = state.inner.write().map_err(|_| "Library lock poisoned")?;
+        let mode_changed = settings.register_user_fonts != guard.settings.register_user_fonts;
         guard.settings = settings.clone();
+        if mode_changed {
+            guard
+                .activator
+                .set_register_user_fonts(settings.register_user_fonts);
+            guard.activator.reapply_all_mode();
+        }
     }
     state.save_config()?;
+    let _ = state.sync_ai_bridge();
     Ok(settings)
 }
 
@@ -374,6 +385,7 @@ pub async fn google_set_variants_active(
     }
 
     state.save_config()?;
+    let _ = state.sync_ai_bridge();
 
     let (cached_variants, active_variants) = {
         let guard = state.inner.read().map_err(|_| "Library lock poisoned")?;
@@ -593,4 +605,39 @@ pub fn update_collection_item(
     };
     state.save_config()?;
     Ok(cols)
+}
+
+// ============================================================================
+// AI Agents Bridge & Windows DirectWrite Resync
+// ============================================================================
+
+#[tauri::command]
+pub fn get_ai_bridge_status(state: State<'_, AppState>) -> Result<AiBridgeStatus, String> {
+    state.sync_ai_bridge()
+}
+
+#[tauri::command]
+pub fn sync_ai_bridge_now(state: State<'_, AppState>) -> Result<AiBridgeStatus, String> {
+    crate::activator::FontActivator::broadcast_font_change();
+    state.sync_ai_bridge()
+}
+
+#[tauri::command]
+pub fn open_ai_bridge_folder(state: State<'_, AppState>) -> Result<(), String> {
+    std::fs::create_dir_all(&state.bridge_dir)
+        .map_err(|e| format!("Failed creating AI bridge folder: {e}"))?;
+
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg(&state.bridge_dir)
+            .spawn()
+            .map_err(|e| format!("Failed opening Explorer: {e}"))?;
+        Ok(())
+    }
+
+    #[cfg(not(windows))]
+    {
+        Err("Opening AI bridge folder is only supported on Windows".to_string())
+    }
 }

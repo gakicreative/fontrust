@@ -1,4 +1,5 @@
 pub mod activator;
+pub mod bridge;
 pub mod commands;
 pub mod models;
 pub mod parser;
@@ -31,11 +32,19 @@ pub fn perform_clean_exit(app_handle: &tauri::AppHandle) {
     ALLOW_EXIT.store(true, Ordering::SeqCst);
     let state = app_handle.state::<AppState>();
     let _ = state.save_config();
-    if let Ok(mut guard) = state.inner.write() {
+    let deactivated = if let Ok(mut guard) = state.inner.write() {
         if guard.settings.deactivate_on_exit {
             guard.activator.deactivate_all();
+            true
+        } else {
+            false
         }
+    } else {
+        false
     };
+    if deactivated {
+        let _ = state.sync_ai_bridge();
+    }
     app_handle.exit(0);
 }
 
@@ -179,6 +188,7 @@ pub fn run() {
                         if active_changed {
                             let state = handle.state::<AppState>();
                             let _ = state.save_config();
+                            let _ = state.sync_ai_bridge();
                         }
                         let _ = handle.emit("library:delta", delta);
                     }
@@ -298,6 +308,9 @@ pub fn run() {
             commands::rename_collection,
             commands::delete_collection,
             commands::update_collection_item,
+            commands::get_ai_bridge_status,
+            commands::sync_ai_bridge_now,
+            commands::open_ai_bridge_folder,
         ])
         .build(tauri::generate_context!())
         .expect("error while building FontRust");
@@ -306,11 +319,19 @@ pub fn run() {
         if let RunEvent::Exit = event {
             let state = app_handle.state::<AppState>();
             let _ = state.save_config();
-            if let Ok(mut guard) = state.inner.write() {
+            let deactivated = if let Ok(mut guard) = state.inner.write() {
                 if guard.settings.deactivate_on_exit {
                     guard.activator.deactivate_all();
+                    true
+                } else {
+                    false
                 }
+            } else {
+                false
             };
+            if deactivated {
+                let _ = state.sync_ai_bridge();
+            }
         }
     });
 }

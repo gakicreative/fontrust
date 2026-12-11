@@ -61,6 +61,19 @@ export interface AppSettings {
   deactivateOnExit: boolean;
   minimizeToTray: boolean;
   minimizeOnMinimize: boolean;
+  registerUserFonts: boolean;
+}
+
+export interface AiBridgeStatus {
+  bridgeDir: string;
+  manifestPath: string;
+  cssPath: string;
+  markdownPath: string;
+  activeFontCount: number;
+  activeFamilyCount: number;
+  userRegisteredCount: number;
+  registerUserFonts: boolean;
+  updatedAtMs: number;
 }
 
 export type LayoutMode = "list" | "grid";

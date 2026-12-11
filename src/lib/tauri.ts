@@ -6,6 +6,7 @@ import type {
   AdobeFamilyLookup,
   AdobeKit,
   AdobeStatus,
+  AiBridgeStatus,
   AppSettings,
   FontCollection,
   FontRef,
@@ -58,6 +59,7 @@ export async function getLibrary(): Promise<LibrarySnapshot> {
         deactivateOnExit: true,
         minimizeToTray: true,
         minimizeOnMinimize: false,
+        registerUserFonts: true,
       },
       favorites: [],
       collections: [],
@@ -267,4 +269,20 @@ export async function updateCollectionItem(
     item,
     add,
   });
+}
+
+// AI Agents Bridge & Windows DirectWrite Resync
+export async function getAiBridgeStatus(): Promise<AiBridgeStatus | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<AiBridgeStatus>("get_ai_bridge_status");
+}
+
+export async function syncAiBridgeNow(): Promise<AiBridgeStatus | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<AiBridgeStatus>("sync_ai_bridge_now");
+}
+
+export async function openAiBridgeFolder(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  return invoke<void>("open_ai_bridge_folder");
 }

@@ -1,11 +1,14 @@
 import { useState } from "react";
 import {
   ArrowDownToLine,
+  Check,
+  Copy,
   ExternalLink,
   FolderOpen,
   FolderPlus,
   Globe,
   KeyRound,
+  Layers,
   Monitor,
   Power,
   RefreshCw,
@@ -17,6 +20,7 @@ import type { AppUpdateState } from "../lib/updater";
 import type {
   AdobeKit,
   AdobeStatus,
+  AiBridgeStatus,
   AppSettings,
   ThemeMode,
   WatchedFolder,
@@ -37,12 +41,15 @@ interface SettingsViewProps {
   adobeKits: AdobeKit[];
   adobeLoading: boolean;
   updateState: AppUpdateState;
+  aiBridgeStatus: AiBridgeStatus | null;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onSetTheme: (theme: ThemeMode) => void;
   onHideToTray: () => void;
   onQuitApp: () => void;
   onCheckForUpdates: () => void;
   onInstallUpdate: () => void;
+  onSyncAiBridge: () => void;
+  onOpenAiBridgeFolder: () => void;
   onAddFolder: () => void;
   onRescanFolder: (folderId: string) => void;
   onRemoveFolder: (folderId: string) => void;
@@ -70,12 +77,15 @@ export function SettingsView({
   adobeKits,
   adobeLoading,
   updateState,
+  aiBridgeStatus,
   onUpdateSettings,
   onSetTheme,
   onHideToTray,
   onQuitApp,
   onCheckForUpdates,
   onInstallUpdate,
+  onSyncAiBridge,
+  onOpenAiBridgeFolder,
   onAddFolder,
   onRescanFolder,
   onRemoveFolder,
@@ -92,6 +102,7 @@ export function SettingsView({
   );
   const [adobeToken, setAdobeToken] = useState("");
   const [adobeErr, setAdobeErr] = useState<string | null>(null);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
@@ -353,6 +364,105 @@ export function SettingsView({
 
           {tab === "integrations" && (
             <>
+              {/* Desktop Apps (Figma / CapCut / DirectWrite) & AI Agents Bridge */}
+              <section className="rounded-[12px] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <Layers className="h-4 w-4 text-[var(--accent-link)]" />
+                    <div>
+                      <h2 className="text-[14px] font-semibold text-[var(--text-primary)]">
+                        Figma, CapCut & AI Agents Bridge
+                      </h2>
+                      <p className="text-[12px] text-[var(--text-muted)]">
+                        {aiBridgeStatus
+                          ? `${aiBridgeStatus.activeFamilyCount} active ${
+                              aiBridgeStatus.activeFamilyCount === 1
+                                ? "family"
+                                : "families"
+                            } · ${aiBridgeStatus.userRegisteredCount} registered for DirectWrite`
+                          : "Exposes active fonts to Windows DirectWrite apps and AI coding agents"}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={onSyncAiBridge}
+                      className="btn-desktop btn-secondary inline-flex h-8 items-center gap-1.5 px-3 text-[12px] font-normal"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      Resync Now
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onOpenAiBridgeFolder}
+                      className="btn-desktop btn-secondary inline-flex h-8 items-center gap-1.5 px-3 text-[12px] font-normal"
+                    >
+                      <FolderOpen className="h-3.5 w-3.5" />
+                      Open Bridge Folder
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-4 border-t border-[var(--border-soft)] pt-4">
+                  <SettingToggleRow
+                    title="Register fonts for Figma, CapCut & browsers (DirectWrite)"
+                    description="Also links activated fonts into Windows per-user Fonts & HKCU Registry (no Admin required) so Figma, CapCut, Chromium, and HyperFrames can detect them."
+                    checked={settings.registerUserFonts}
+                    onChange={(v) =>
+                      onUpdateSettings({ registerUserFonts: v })
+                    }
+                  />
+                </div>
+
+                {aiBridgeStatus && (
+                  <div className="mt-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg-app)] p-3 text-[12px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-[var(--text-primary)]">
+                        AI Agents Manifest & @font-face CSS
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const promptText = `Read FontRust's active font library before choosing or loading fonts:\n- JSON manifest: ${aiBridgeStatus.manifestPath}\n- @font-face CSS: ${aiBridgeStatus.cssPath}\n- Markdown summary: ${aiBridgeStatus.markdownPath}`;
+                          void navigator.clipboard.writeText(promptText);
+                          setCopiedPrompt(true);
+                          window.setTimeout(() => setCopiedPrompt(false), 2000);
+                        }}
+                        className="btn-desktop btn-secondary inline-flex h-7 items-center gap-1.5 px-2.5 text-[11px] font-semibold"
+                      >
+                        {copiedPrompt ? (
+                          <>
+                            <Check className="h-3 w-3 text-[var(--accent-link)]" />
+                            Copied AI Prompt
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3 w-3" />
+                            Copy AI Prompt
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    <div className="mt-1.5 space-y-0.5 text-[11px] text-[var(--text-muted)]">
+                      <div className="truncate">
+                        JSON: <code>{aiBridgeStatus.manifestPath}</code>
+                      </div>
+                      <div className="truncate">
+                        CSS: <code>{aiBridgeStatus.cssPath}</code>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <p className="mt-3 text-[11px] text-[var(--text-muted)]">
+                  Tip: Figma Desktop and CapCut cache the OS font list at
+                  startup. After activating new fonts, reload your Figma tab or
+                  reopen CapCut to refresh its font picker.
+                </p>
+              </section>
+
               {/* 1. Local Watched Folders */}
               <section className="rounded-[12px] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">

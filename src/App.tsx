@@ -89,6 +89,9 @@ export function App() {
     updateState,
     checkForUpdates,
     installAvailableUpdate,
+    aiBridgeStatus,
+    handleSyncAiBridge,
+    handleOpenAiBridgeFolder,
   } = useFontLibrary();
 
   const totalFaces = familyGroups.reduce((sum, g) => sum + g.totalCount, 0);
@@ -232,12 +235,15 @@ export function App() {
               adobeKits={adobeKits}
               adobeLoading={adobeLoading}
               updateState={updateState}
+              aiBridgeStatus={aiBridgeStatus}
               onUpdateSettings={updateSettings}
               onSetTheme={setTheme}
               onHideToTray={handleHideToTray}
               onQuitApp={handleQuitApp}
               onCheckForUpdates={() => void checkForUpdates(false)}
               onInstallUpdate={() => void installAvailableUpdate()}
+              onSyncAiBridge={() => void handleSyncAiBridge()}
+              onOpenAiBridgeFolder={() => void handleOpenAiBridgeFolder()}
               onAddFolder={handleAddFolder}
               onRescanFolder={handleRescanFolder}
               onRemoveFolder={handleRemoveFolder}

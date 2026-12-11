@@ -98,6 +98,8 @@ pub struct AppSettings {
     pub minimize_to_tray: bool,
     #[serde(default)]
     pub minimize_on_minimize: bool,
+    #[serde(default = "default_true")]
+    pub register_user_fonts: bool,
 }
 
 impl Default for AppSettings {
@@ -106,6 +108,7 @@ impl Default for AppSettings {
             deactivate_on_exit: true,
             minimize_to_tray: true,
             minimize_on_minimize: false,
+            register_user_fonts: true,
         }
     }
 }
@@ -323,4 +326,18 @@ pub struct ActivationResult {
     pub active: bool,
     pub failed: Vec<String>,
     pub folders: Vec<WatchedFolder>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiBridgeStatus {
+    pub bridge_dir: String,
+    pub manifest_path: String,
+    pub css_path: String,
+    pub markdown_path: String,
+    pub active_font_count: usize,
+    pub active_family_count: usize,
+    pub user_registered_count: usize,
+    pub register_user_fonts: bool,
+    pub updated_at_ms: u64,
 }
